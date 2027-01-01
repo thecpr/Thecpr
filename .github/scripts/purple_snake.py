@@ -17,7 +17,7 @@ CELL, GAP, PAD = 12, 3, 14
 STEP = CELL + GAP
 W = PAD * 2 + COLS * STEP - GAP
 H = PAD * 2 + ROWS * STEP - GAP
-DUR = 36  # seconds per loop
+DUR = 24  # seconds per loop
 
 THEMES = {
     "dark": {
@@ -68,41 +68,33 @@ def center(c, r):
 
 
 def path_points():
-    """Organic winding path through every cell, stays in grid.
+    """Random slither across the grid: constantly turning, never straight.
 
-    Starts from a serpentine Hamiltonian path, then applies thousands
-    of random backbite moves. Each move preserves a valid path through
-    all cells, so the snake turns unpredictably yet never crosses
-    itself, leaves the grid, or breaks. Seeded by date, so the route
-    is stable within a day and fresh each day.
+    The snake enters at the left, wanders up and down at random while
+    drifting right, and exits at the right. x only ever increases, so
+    the route can never cross itself, leave the grid, or break; y
+    reflects off the top/bottom rows. Seeded by date: stable within a
+    day, a fresh random route every day.
     """
     import datetime
     import random
     rng = random.Random(datetime.date.today().isoformat())
-    cells = []
-    for r in range(ROWS):
-        cols = range(COLS) if r % 2 == 0 else range(COLS - 1, -1, -1)
-        cells.extend((c, r) for c in cols)
-    pos = {cell: i for i, cell in enumerate(cells)}
-    for _ in range(6000):
-        # pick an endpoint and a grid-neighbour of it inside the path
-        end = rng.choice([0, len(cells) - 1])
-        c, r = cells[end]
-        neighbours = [(c + dc, r + dr) for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1))
-                      if 0 <= c + dc < COLS and 0 <= r + dr < ROWS]
-        nb = rng.choice(neighbours)
-        i = pos[nb]
-        if end == 0:
-            if i <= 1:
-                continue
-            segment = cells[:i][::-1]
-            cells = segment + cells[i:]
+    c, r = 0, rng.randrange(ROWS)
+    cells = [(c, r)]
+    vertical_run = 0
+    while c < COLS - 1:
+        # Mostly turn, sometimes continue: straight runs stay short.
+        move_vertical = rng.random() < 0.62 and vertical_run < 2
+        if move_vertical:
+            step = rng.choice([-1, 1])
+            if r + step < 0 or r + step >= ROWS:
+                step = -step
+            r += step
+            vertical_run += 1
         else:
-            if i >= len(cells) - 2:
-                continue
-            segment = cells[i + 1:][::-1]
-            cells = cells[:i + 1] + segment
-        pos = {cell: j for j, cell in enumerate(cells)}
+            c += 1
+            vertical_run = 0
+        cells.append((c, r))
     return [center(c, r) for c, r in cells]
 
 
@@ -142,8 +134,8 @@ def render(theme_name, levels):
                 )
     d = smooth_path(path_points())
     # Approx path length: serpentine across 53 cols, 7 rows.
-    length = ROWS * (COLS - 1) * STEP + (ROWS - 1) * STEP
-    snake_len = 190
+    length = (len(path_points()) - 1) * STEP
+    snake_len = 120
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Contribution snake">
 <defs>
 <linearGradient id="snake" x1="0" y1="0" x2="1" y2="0">
