@@ -70,45 +70,46 @@ def center(c, r):
 
 
 def path_points(levels=None):
-    """Random slither across the grid: constantly turning, never straight.
+    """Random slither with clean, spaced turns; steers to eat dots.
 
-    The snake enters at the left, wanders up and down at random while
-    drifting right, and exits at the right. x only ever increases, so
-    the route can never cross itself, leave the grid, or break; y
-    reflects off the top/bottom rows. Seeded by date: stable within a
-    day, a fresh random route every day.
+    One target row per column, changing by at most one row per column
+    and usually staying level for a few columns, so turns are spaced
+    out and the body never folds or rotates on itself. Near a
+    contribution cell the row eases toward it early, arriving aligned
+    instead of lunging vertically at the last moment.
+    Seeded by date: stable within a day, fresh route daily.
     """
     import datetime
     import random
     rng = random.Random(datetime.date.today().isoformat())
     targets = sorted({(c, r) for c, r, l in (levels or []) if l > 0})
-    c, r = 0, rng.randrange(ROWS)
-    cells = [(c, r)]
-    vertical_run = 0
-    vertical_dir = rng.choice([-1, 1])
-    while c < COLS - 1:
-        nxt = next(((tc, tr) for tc, tr in targets if tc >= c and (tc, tr) not in cells), None)
-        if nxt and c == nxt[0] and r != nxt[1]:
-            # align vertically onto the contribution cell to eat it
-            r += 1 if nxt[1] > r else -1
-            vertical_run += 1
-        elif nxt and nxt[0] - c <= 3 and r != nxt[1] and rng.random() < 0.8:
-            r += 1 if nxt[1] > r else -1
-            vertical_run += 1
-        elif rng.random() < 0.62 and vertical_run < 2:
-            if vertical_run == 0:
-                vertical_dir = rng.choice([-1, 1])
-            if r + vertical_dir < 0 or r + vertical_dir >= ROWS:
-                c += 1
-                vertical_run = 0
-            else:
-                r += vertical_dir
-                vertical_run += 1
-        else:
-            c += 1
-            vertical_run = 0
-        cells.append((c, r))
-    return cells
+    target_at = {}
+    for tc, tr in targets:
+        target_at.setdefault(tc, tr)
+    rows = []
+    r = rng.randrange(ROWS)
+    for c in range(COLS):
+        rows.append(r)
+        nxt = next(((tc, tr) for tc, tr in targets if tc > c), None)
+        if nxt and nxt[0] - c <= abs(nxt[1] - r) + 2:
+            # ease toward the dot, one row per column, no lunge
+            if r < nxt[1]:
+                r += 1
+            elif r > nxt[1]:
+                r -= 1
+        elif rng.random() < 0.38:
+            r = max(0, min(ROWS - 1, r + rng.choice([-1, 1])))
+    cells = []
+    for c, r in enumerate(rows):
+        if cells and cells[-1][1] != r:
+            cells.append((c, cells[-1][1]))  # horizontal first
+        cells.append((c, r))                  # then one vertical step
+    # de-duplicate consecutive repeats
+    out = []
+    for cell in cells:
+        if not out or out[-1] != cell:
+            out.append(cell)
+    return out
 
 
 def smooth_path(pts):
