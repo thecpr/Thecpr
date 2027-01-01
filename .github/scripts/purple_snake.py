@@ -17,7 +17,7 @@ CELL, GAP, PAD = 12, 3, 14
 STEP = CELL + GAP
 W = PAD * 2 + COLS * STEP - GAP
 H = PAD * 2 + ROWS * STEP - GAP
-DUR = 30  # seconds per loop
+DUR = 36  # seconds per loop
 
 THEMES = {
     "dark": {
@@ -68,13 +68,42 @@ def center(c, r):
 
 
 def path_points():
-    """Serpentine path through every cell center, stays in grid."""
-    pts = []
+    """Organic winding path through every cell, stays in grid.
+
+    Starts from a serpentine Hamiltonian path, then applies thousands
+    of random backbite moves. Each move preserves a valid path through
+    all cells, so the snake turns unpredictably yet never crosses
+    itself, leaves the grid, or breaks. Seeded by date, so the route
+    is stable within a day and fresh each day.
+    """
+    import datetime
+    import random
+    rng = random.Random(datetime.date.today().isoformat())
+    cells = []
     for r in range(ROWS):
         cols = range(COLS) if r % 2 == 0 else range(COLS - 1, -1, -1)
-        for c in cols:
-            pts.append(center(c, r))
-    return pts
+        cells.extend((c, r) for c in cols)
+    pos = {cell: i for i, cell in enumerate(cells)}
+    for _ in range(6000):
+        # pick an endpoint and a grid-neighbour of it inside the path
+        end = rng.choice([0, len(cells) - 1])
+        c, r = cells[end]
+        neighbours = [(c + dc, r + dr) for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                      if 0 <= c + dc < COLS and 0 <= r + dr < ROWS]
+        nb = rng.choice(neighbours)
+        i = pos[nb]
+        if end == 0:
+            if i <= 1:
+                continue
+            segment = cells[:i][::-1]
+            cells = segment + cells[i:]
+        else:
+            if i >= len(cells) - 2:
+                continue
+            segment = cells[i + 1:][::-1]
+            cells = cells[:i + 1] + segment
+        pos = {cell: j for j, cell in enumerate(cells)}
+    return [center(c, r) for c, r in cells]
 
 
 def smooth_path(pts):
