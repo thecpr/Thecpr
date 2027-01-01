@@ -83,6 +83,7 @@ def path_points(levels=None):
     c, r = 0, rng.randrange(ROWS)
     cells = [(c, r)]
     vertical_run = 0
+    vertical_dir = rng.choice([-1, 1])
     while c < COLS - 1:
         nxt = next(((tc, tr) for tc, tr in targets if tc >= c and (tc, tr) not in cells), None)
         if nxt and c == nxt[0] and r != nxt[1]:
@@ -93,11 +94,14 @@ def path_points(levels=None):
             r += 1 if nxt[1] > r else -1
             vertical_run += 1
         elif rng.random() < 0.62 and vertical_run < 2:
-            step = rng.choice([-1, 1])
-            if r + step < 0 or r + step >= ROWS:
-                step = -step
-            r += step
-            vertical_run += 1
+            if vertical_run == 0:
+                vertical_dir = rng.choice([-1, 1])
+            if r + vertical_dir < 0 or r + vertical_dir >= ROWS:
+                c += 1
+                vertical_run = 0
+            else:
+                r += vertical_dir
+                vertical_run += 1
         else:
             c += 1
             vertical_run = 0
@@ -106,15 +110,15 @@ def path_points(levels=None):
 
 
 def smooth_path(pts):
-    """Catmull-Rom -> cubic bezier for a silky glide."""
+    """Plain polyline through cell centers.
+
+    No curve smoothing: like a real snake game, the body turns
+    cleanly at grid points with rounded joins (stroke-linejoin),
+    never looping or rotating around a point.
+    """
     d = f"M {pts[0][0]:.1f} {pts[0][1]:.1f}"
-    for i in range(len(pts) - 1):
-        p0 = pts[max(i - 1, 0)]
-        p1, p2 = pts[i], pts[i + 1]
-        p3 = pts[min(i + 2, len(pts) - 1)]
-        c1 = (p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6)
-        c2 = (p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6)
-        d += f" C {c1[0]:.1f} {c1[1]:.1f}, {c2[0]:.1f} {c2[1]:.1f}, {p2[0]:.1f} {p2[1]:.1f}"
+    for x, y in pts[1:]:
+        d += f" L {x:.1f} {y:.1f}"
     return d
 
 
