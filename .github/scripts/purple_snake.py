@@ -67,7 +67,7 @@ def center(c, r):
     return PAD + c * STEP + CELL / 2, PAD + r * STEP + CELL / 2
 
 
-def path_points():
+def path_points(levels=None):
     """Random slither across the grid: constantly turning, never straight.
 
     The snake enters at the left, wanders up and down at random while
@@ -79,13 +79,20 @@ def path_points():
     import datetime
     import random
     rng = random.Random(datetime.date.today().isoformat())
+    targets = sorted({(c, r) for c, r, l in (levels or []) if l > 0})
     c, r = 0, rng.randrange(ROWS)
     cells = [(c, r)]
     vertical_run = 0
     while c < COLS - 1:
-        # Mostly turn, sometimes continue: straight runs stay short.
-        move_vertical = rng.random() < 0.62 and vertical_run < 2
-        if move_vertical:
+        nxt = next(((tc, tr) for tc, tr in targets if tc >= c and (tc, tr) not in cells), None)
+        if nxt and c == nxt[0] and r != nxt[1]:
+            # align vertically onto the contribution cell to eat it
+            r += 1 if nxt[1] > r else -1
+            vertical_run += 1
+        elif nxt and nxt[0] - c <= 3 and r != nxt[1] and rng.random() < 0.8:
+            r += 1 if nxt[1] > r else -1
+            vertical_run += 1
+        elif rng.random() < 0.62 and vertical_run < 2:
             step = rng.choice([-1, 1])
             if r + step < 0 or r + step >= ROWS:
                 step = -step
@@ -95,7 +102,7 @@ def path_points():
             c += 1
             vertical_run = 0
         cells.append((c, r))
-    return [center(c, r) for c, r in cells]
+    return cells
 
 
 def smooth_path(pts):
@@ -120,21 +127,38 @@ def order_index(c, r):
 def render(theme_name, levels):
     t = THEMES[theme_name]
     level_map = {(c, r): l for c, r, l in levels}
-    total = COLS * ROWS
+    path_cells = path_points(levels)
+    eat_at = {}
+    for i, cell in enumerate(path_cells):
+        if level_map.get(cell, 0) > 0 and cell not in eat_at:
+            eat_at[cell] = DUR * i / max(len(path_cells) - 1, 1)
     rects = []
     for c in range(COLS):
         for r in range(ROWS):
             lvl = level_map.get((c, r), 0)
             x, y = PAD + c * STEP, PAD + r * STEP
             fill = t["levels"][min(lvl, 4)]
-            if True:
+            if lvl > 0 and (c, r) in eat_at:
+                t_eat = eat_at[(c, r)]
+                cx, cy = center(c, r)
+                k1 = max(t_eat / DUR, 0.001)
+                k2 = min((t_eat + 0.45) / DUR, 0.999)
+                rects.append(
+                    f'<rect x="{x}" y="{y}" width="{CELL}" height="{CELL}" rx="3" fill="{fill}">'
+                    f'<animate attributeName="opacity" values="1;1;0.15;0.15;1" '
+                    f'keyTimes="0;{k1:.4f};{k2:.4f};0.985;1" dur="{DUR}s" repeatCount="indefinite"/></rect>'
+                    f'<circle cx="{cx}" cy="{cy}" r="6" fill="none" stroke="{t["snake_a"]}" stroke-width="2" opacity="0">'
+                    f'<animate attributeName="r" values="6;6;17;17" keyTimes="0;{k1:.4f};{k2:.4f};1" dur="{DUR}s" repeatCount="indefinite"/>'
+                    f'<animate attributeName="opacity" values="0;0;0.85;0;0" keyTimes="0;{k1:.4f};{min(k1+0.012,0.999):.4f};{k2:.4f};1" dur="{DUR}s" repeatCount="indefinite"/></circle>'
+                )
+            else:
                 rects.append(
                     f'<rect x="{x}" y="{y}" width="{CELL}" height="{CELL}" rx="3" '
                     f'fill="{fill}" opacity="0.65"/>'
                 )
-    d = smooth_path(path_points())
+    d = smooth_path([center(c, r) for c, r in path_cells])
     # Approx path length: serpentine across 53 cols, 7 rows.
-    length = (len(path_points()) - 1) * STEP
+    length = (len(path_cells) - 1) * STEP
     snake_len = 120
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Contribution snake">
 <defs>
