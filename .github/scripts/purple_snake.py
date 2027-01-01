@@ -42,14 +42,16 @@ def fetch_levels():
     url = f"https://github.com/users/{USER}/contributions"
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     html = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "ignore")
+    found = re.findall(
+        r'id="contribution-day-component-(\d+)-(\d+)"[^>]*data-level="(\d)"', html)
+    if found:
+        return [(int(col), int(row), int(level)) for row, col, level in found]
     cells = re.findall(r'data-date="(\d{4}-\d{2}-\d{2})"[^>]*data-level="(\d)"', html)
     if not cells:
         cells = [(d, l) for l, d in
                  re.findall(r'data-level="(\d)"[^>]*data-date="(\d{4}-\d{2}-\d{2})"', html)]
     cells.sort()
     out = []
-    # GitHub renders weeks as columns starting Sunday; approximate by
-    # sequential position: index // 7 = column, index % 7 = row.
     start = max(0, len(cells) - COLS * ROWS)
     for i, (_, level) in enumerate(cells[start:]):
         out.append((i // ROWS, i % ROWS, int(level)))
@@ -132,10 +134,11 @@ def render(theme_name, levels):
     t = THEMES[theme_name]
     level_map = {(c, r): l for c, r, l in levels}
     path_cells = path_points(levels)
+    path_len = (len(path_cells) - 1) * STEP
     eat_at = {}
     for i, cell in enumerate(path_cells):
         if level_map.get(cell, 0) > 0 and cell not in eat_at:
-            eat_at[cell] = DUR * i / max(len(path_cells) - 1, 1)
+            eat_at[cell] = DUR * (i * STEP) / (path_len + 120)
     rects = []
     for c in range(COLS):
         for r in range(ROWS):
@@ -150,9 +153,11 @@ def render(theme_name, levels):
                 rects.append(
                     f'<rect x="{x}" y="{y}" width="{CELL}" height="{CELL}" rx="3" fill="{fill}">'
                     f'<animate attributeName="opacity" values="1;1;0.15;0.15;1" '
-                    f'keyTimes="0;{k1:.4f};{k2:.4f};0.985;1" dur="{DUR}s" repeatCount="indefinite"/></rect>'
+                    f'keyTimes="0;{k1:.4f};{k2:.4f};0.985;1" dur="{DUR}s" repeatCount="indefinite"/>'
+                    f'<animate attributeName="fill" values="{fill};{fill};#e9d5ff;{fill};{fill}" '
+                    f'keyTimes="0;{k1:.4f};{min(k1+0.01,0.999):.4f};{k2:.4f};1" dur="{DUR}s" repeatCount="indefinite"/></rect>'
                     f'<circle cx="{cx}" cy="{cy}" r="6" fill="none" stroke="{t["snake_a"]}" stroke-width="2" opacity="0">'
-                    f'<animate attributeName="r" values="6;6;17;17" keyTimes="0;{k1:.4f};{k2:.4f};1" dur="{DUR}s" repeatCount="indefinite"/>'
+                    f'<animate attributeName="r" values="6;6;22;22" keyTimes="0;{k1:.4f};{k2:.4f};1" dur="{DUR}s" repeatCount="indefinite"/>'
                     f'<animate attributeName="opacity" values="0;0;0.85;0;0" keyTimes="0;{k1:.4f};{min(k1+0.012,0.999):.4f};{k2:.4f};1" dur="{DUR}s" repeatCount="indefinite"/></circle>'
                 )
             else:
