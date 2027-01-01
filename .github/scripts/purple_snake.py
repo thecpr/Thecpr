@@ -17,7 +17,7 @@ CELL, GAP, PAD = 12, 3, 14
 STEP = CELL + GAP
 W = PAD * 2 + COLS * STEP - GAP
 H = PAD * 2 + ROWS * STEP - GAP
-DUR = 14  # seconds per loop
+DUR = 30  # seconds per loop
 
 THEMES = {
     "dark": {
@@ -106,15 +106,7 @@ def render(theme_name, levels):
             lvl = level_map.get((c, r), 0)
             x, y = PAD + c * STEP, PAD + r * STEP
             fill = t["levels"][min(lvl, 4)]
-            if lvl > 0:
-                delay = DUR * order_index(c, r) / total
-                rects.append(
-                    f'<rect x="{x}" y="{y}" width="{CELL}" height="{CELL}" rx="3" fill="{fill}">'
-                    f'<animate attributeName="opacity" values="1;1;0.25;1" '
-                    f'keyTimes="0;{delay/DUR:.4f};{min((delay+0.35)/DUR,1):.4f};1" '
-                    f'dur="{DUR}s" repeatCount="indefinite"/></rect>'
-                )
-            else:
+            if True:
                 rects.append(
                     f'<rect x="{x}" y="{y}" width="{CELL}" height="{CELL}" rx="3" '
                     f'fill="{fill}" opacity="0.65"/>'
@@ -122,7 +114,7 @@ def render(theme_name, levels):
     d = smooth_path(path_points())
     # Approx path length: serpentine across 53 cols, 7 rows.
     length = ROWS * (COLS - 1) * STEP + (ROWS - 1) * STEP
-    snake_len = 150
+    snake_len = 190
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Contribution snake">
 <defs>
 <linearGradient id="snake" x1="0" y1="0" x2="1" y2="0">
@@ -136,18 +128,9 @@ def render(theme_name, levels):
 </filter>
 </defs>
 {''.join(rects)}
-<path d="{d}" fill="none" stroke="{t["glow"]}" stroke-width="9" stroke-linecap="round" opacity="0.28" filter="url(#glow)" stroke-dasharray="{snake_len} {length}">
+<path d="{d}" fill="none" stroke="url(#snake)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="{snake_len} {length}">
 <animate attributeName="stroke-dashoffset" from="{snake_len}" to="{-(length)}" dur="{DUR}s" repeatCount="indefinite"/>
 </path>
-<path d="{d}" fill="none" stroke="url(#snake)" stroke-width="7" stroke-linecap="round" stroke-dasharray="{snake_len} {length}">
-<animate attributeName="stroke-dashoffset" from="{snake_len}" to="{-(length)}" dur="{DUR}s" repeatCount="indefinite"/>
-</path>
-<circle r="5.2" fill="{t["snake_a"]}" filter="url(#glow)">
-<animateMotion dur="{DUR}s" repeatCount="indefinite" path="{d}"/>
-</circle>
-<circle r="2.1" fill="#ffffff">
-<animateMotion dur="{DUR}s" repeatCount="indefinite" path="{d}"/>
-</circle>
 </svg>
 '''
 
