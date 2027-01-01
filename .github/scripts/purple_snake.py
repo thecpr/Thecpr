@@ -82,7 +82,11 @@ def path_points(levels=None):
     import datetime
     import random
     rng = random.Random(datetime.date.today().isoformat())
-    targets = sorted({(c, r) for c, r, l in (levels or []) if l > 0})
+    all_targets = sorted({(c, r) for c, r, l in (levels or []) if l > 0})
+    targets = []
+    for tc, tr in all_targets:
+        if not targets or tc - targets[-1][0] >= 4:
+            targets.append((tc, tr))
     target_at = {}
     for tc, tr in targets:
         target_at.setdefault(tc, tr)
@@ -113,15 +117,24 @@ def path_points(levels=None):
 
 
 def smooth_path(pts):
-    """Plain polyline through cell centers.
+    """Polyline with corner-cut turns (quadratic arc, radius half a cell).
 
-    No curve smoothing: like a real snake game, the body turns
-    cleanly at grid points with rounded joins (stroke-linejoin),
-    never looping or rotating around a point.
+    The body bends smoothly around grid points without overshooting,
+    looping, or folding sharply on itself.
     """
+    if len(pts) < 3:
+        return "M " + " L ".join(f"{x:.1f} {y:.1f}" for x, y in pts)
+    rad = STEP / 2
     d = f"M {pts[0][0]:.1f} {pts[0][1]:.1f}"
-    for x, y in pts[1:]:
-        d += f" L {x:.1f} {y:.1f}"
+    for i in range(1, len(pts) - 1):
+        x0, y0 = pts[i - 1]; x1, y1 = pts[i]; x2, y2 = pts[i + 1]
+        def toward(ax, ay, bx, by, dist):
+            length = ((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5 or 1
+            return ax + (bx - ax) * dist / length, ay + (by - ay) * dist / length
+        ax, ay = toward(x1, y1, x0, y0, rad)
+        bx, by = toward(x1, y1, x2, y2, rad)
+        d += f" L {ax:.1f} {ay:.1f} Q {x1:.1f} {y1:.1f} {bx:.1f} {by:.1f}"
+    d += f" L {pts[-1][0]:.1f} {pts[-1][1]:.1f}"
     return d
 
 
